@@ -91,6 +91,7 @@ If this tool saves you screen time, improves your execution, or cleans up your c
 
 ## 📝 Changelog
 
+- **v1.4.0** (2026-12-14) - Only the lines select or move the band; the fill, quarter lines and stats badge are click-through (no more accidental grabs or flashing handles). Left/right resize handles only respond while the band is selected. Fix: 25% / 75% quarter lines now show when enabled.
 - **v1.3.1** - Initial public release. Cleaned and optimized by icPriceAction: cached Direct2D brushes and badge text layout (no per-frame allocations), lighter mouse handling, regrouped settings with descriptions.
 - **v1.3.0** - Grey default palette and line width 2, custom toolbar icon, locked bands can't be edited, minimum width only on creation, tick-snapped prices, auto-sized and flipping badge, delta-based handle resizing, Extend Right and 25% / 75% lines, autoscale support.
 - **v1.2.1** - Slot-based right-margin movement, minimum width protection.

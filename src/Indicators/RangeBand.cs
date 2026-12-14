@@ -2,7 +2,7 @@
 // Tool Name:    Range Band
 // Class:        RangeBand
 // Category:     Drawing Tool
-// Version:      1.3.1
+// Version:      1.4.0
 // Platform:     NinjaTrader 8.0+
 // Author:       Istvan Cebrian
 // Brand:        icPriceAction
@@ -18,21 +18,27 @@
 //               line, optional 25% / 75% quarter lines and a range size badge in points and ticks.
 //
 // Changelog:
-//   v1.3.1 - Initial public release. Cleaned and optimized by icPriceAction.
-//          - Direct2D brushes cached per render target (no per-frame brush allocations)
-//          - Stats badge text and TextLayout cached; rebuilt only when the range or font changes
-//          - Mouse-move work skipped while the band is not being edited or moved
-//          - Settings regrouped into "1. General" / "2. Visuals" with descriptions on every parameter
-//          - Icon WPF brushes frozen; full resource cleanup on termination
-//   v1.3.0 - New grey default colors (#8E8E8E lines, #C6C6C6 fill), default line width 2
-//   v1.2.0 - Custom menu/toolbar icon
-//          - Locked bands can no longer be edited or moved by clicking them
-//          - Minimum-width protection only on creation (zoomed-out bands no longer jump)
-//   v1.0.0 - Tick-snapped prices, instrument price formatting for the range readout
-//          - Auto-sized badge that flips below the band when clipped at the panel top
-//          - Delta-based handle resizing (no jump to cursor)
-//          - New options: Extend Right, 25% / 75% quarter lines; band included in autoscale
-//          - Slot-based right-margin movement, minimum width protection
+//   v1.4.0 (2026-12-14) - Only the lines select or move the band: the shaded fill, quarter lines and stats
+//                         badge are click-through (also left out of NinjaTrader's hit-test pass, so clicking
+//                         or double-clicking them no longer flashes the handles or opens the properties)
+//                       - The invisible left/right band edges no longer grab the band
+//                       - Left/right resize handles only respond while the band is selected
+//                       - Fix: 25% / 75% quarter lines were not visible when enabled
+//   v1.3.1 (2026-11-03) - Initial public release. Cleaned and optimized by icPriceAction.
+//                       - Direct2D brushes cached per render target (no per-frame brush allocations)
+//                       - Stats badge text and TextLayout cached; rebuilt only when the range or font changes
+//                       - Mouse-move work skipped while the band is not being edited or moved
+//                       - Settings regrouped into "1. General" / "2. Visuals" with descriptions on every parameter
+//                       - Icon WPF brushes frozen; full resource cleanup on termination
+//   v1.3.0              - New grey default colors (#8E8E8E lines, #C6C6C6 fill), default line width 2
+//   v1.3.0              - Custom menu/toolbar icon
+//   v1.3.0              - Locked bands can no longer be edited or moved by clicking them
+//   v1.3.0              - Minimum-width protection only on creation (zoomed-out bands no longer jump)
+//   v1.3.0              - Tick-snapped prices, instrument price formatting for the range readout
+//   v1.3.0              - Auto-sized badge that flips below the band when clipped at the panel top
+//   v1.3.0              - Delta-based handle resizing (no jump to cursor)
+//   v1.3.0              - New options: Extend Right, 25% / 75% quarter lines; band included in autoscale
+//   v1.2.1              - Slot-based right-margin movement, minimum width protection
 // =========================================================================================
 
 #region Using declarations
@@ -488,11 +494,11 @@ namespace NinjaTrader.NinjaScript.DrawingTools.icPA
 			if ((pt - new Vector2(mX, t)).Length() <= HandleHitTolerance || (pt - new Vector2(mX, b)).Length() <= HandleHitTolerance)
 				return IsLocked ? Cursors.Arrow : Cursors.SizeNS;
 
-			// 3. Left & right edge midpoints (resize width)
-			if ((pt - new Vector2(l, mY)).Length() <= HandleHitTolerance || (pt - new Vector2(r, mY)).Length() <= HandleHitTolerance)
+			// 3. Left & right edge midpoints (resize width) - they sit inside the fill, so only while selected
+			if (IsSelected && ((pt - new Vector2(l, mY)).Length() <= HandleHitTolerance || (pt - new Vector2(r, mY)).Length() <= HandleHitTolerance))
 				return IsLocked ? Cursors.Arrow : Cursors.SizeWE;
 
-			// 4. Lines & interior
+			// 4. Lines (fill, quarter lines and badge are click-through)
 			if (IsPointOverRange(chartControl, chartPanel, chartScale, point))
 				return IsLocked ? Cursors.Arrow : Cursors.SizeAll;
 
@@ -556,11 +562,11 @@ namespace NinjaTrader.NinjaScript.DrawingTools.icPA
 						BeginEdit(DragMode.TopEdge, 0);
 					else if ((pt - new Vector2(mX, b)).Length() <= HandleHitTolerance)
 						BeginEdit(DragMode.BottomEdge, 0);
-					else if ((pt - new Vector2(l, mY)).Length() <= HandleHitTolerance)
+					else if (IsSelected && (pt - new Vector2(l, mY)).Length() <= HandleHitTolerance)
 						BeginEdit(DragMode.LeftEdge, mousePt.X - l);
-					else if ((pt - new Vector2(r, mY)).Length() <= HandleHitTolerance)
+					else if (IsSelected && (pt - new Vector2(r, mY)).Length() <= HandleHitTolerance)
 						BeginEdit(DragMode.RightEdge, mousePt.X - r);
-					// 3. Move entire range
+					// 3. Move entire range (lines only)
 					else if (IsPointOverRange(chartControl, chartPanel, chartScale, mousePt))
 					{
 						currentDragMode = DragMode.MovingRange;
@@ -693,17 +699,10 @@ namespace NinjaTrader.NinjaScript.DrawingTools.icPA
 			bool nearTop = Math.Abs(pt.Y - t) <= tol && withinLineX;
 			bool nearBottom = Math.Abs(pt.Y - b) <= tol && withinLineX;
 			bool nearMid = ShowMidline && Math.Abs(pt.Y - mY) <= tol && withinLineX;
-			bool nearLeft = Math.Abs(pt.X - l) <= tol && pt.Y >= (t - tol) && pt.Y <= (b + tol);
-			bool nearRight = !ExtendRight && Math.Abs(pt.X - r) <= tol && pt.Y >= (t - tol) && pt.Y <= (b + tol);
 
-			if (nearTop || nearBottom || nearMid || nearLeft || nearRight)
-				return true;
-
-			// When selected, clicking anywhere inside moves the band
-			if (IsSelected && pt.X >= l && pt.X <= lineRight && pt.Y >= t && pt.Y <= b)
-				return true;
-
-			return false;
+			// Only the drawn lines grab the band. The fill, the quarter lines, the badge and the
+			// (invisible) left/right edges are click-through.
+			return nearTop || nearBottom || nearMid;
 		}
 		#endregion
 
@@ -715,8 +714,11 @@ namespace NinjaTrader.NinjaScript.DrawingTools.icPA
 					new StrokeStyleProperties { DashStyle = SharpDX.Direct2D1.DashStyle.Dash, DashCap = CapStyle.Flat });
 
 			if (dotStyle == null)
+				// Custom pattern (1 on, 2 off, in stroke widths). The built-in Dot pattern uses zero-length
+				// dashes, which draw nothing with flat caps - that is why the quarter lines were invisible.
 				dotStyle = new StrokeStyle(NinjaTrader.Core.Globals.D2DFactory,
-					new StrokeStyleProperties { DashStyle = SharpDX.Direct2D1.DashStyle.Dot, DashCap = CapStyle.Flat });
+					new StrokeStyleProperties { DashStyle = SharpDX.Direct2D1.DashStyle.Custom, DashCap = CapStyle.Flat },
+					new float[] { 1f, 2f });
 
 			if (badgeFormat == null || Math.Abs(badgeFormatSize - BadgeFontSize) > 0.01f)
 			{
@@ -819,8 +821,8 @@ namespace NinjaTrader.NinjaScript.DrawingTools.icPA
 			double rangePts = Math.Abs(AnchorTopLeft.Price - AnchorBottomRight.Price);
 			double rangeTicks = tickSize > 0 ? Math.Round(rangePts / tickSize) : 0;
 
-			// 1. Interior fill
-			if (FillOpacity > 0)
+			// 1. Interior fill (skipped in NT's hit-test pass so clicks and double-clicks pass through)
+			if (FillOpacity > 0 && !IsInHitTest)
 			{
 				RectangleF bandRect = new RectangleF(left, top, lineRight - left, height);
 				rt.FillRectangle(bandRect, GetBrush(rt, ref dxFill, ref cFill, ToSharpDXColor(FillColor, FillOpacity / 100f)));
@@ -839,7 +841,7 @@ namespace NinjaTrader.NinjaScript.DrawingTools.icPA
 					GetBrush(rt, ref dxMid, ref cMid, ToSharpDXColor(MidlineColor, 0.85f)), 1.0f, dashStyle);
 			}
 
-			if (ShowQuarterLines)
+			if (ShowQuarterLines && !IsInHitTest)
 			{
 				SharpDX.Direct2D1.SolidColorBrush quarterBrush = GetBrush(rt, ref dxQuarter, ref cQuarter, ToSharpDXColor(MidlineColor, 0.55f));
 				float q1 = top + ((bottom - top) * 0.25f);
@@ -848,8 +850,9 @@ namespace NinjaTrader.NinjaScript.DrawingTools.icPA
 				rt.DrawLine(new Vector2(left, q3), new Vector2(lineRight, q3), quarterBrush, 1.0f, dotStyle);
 			}
 
-			// 4. Range stats badge (auto-sized; flips below the band if clipped at the panel top)
-			if (ShowRangeStats)
+			// 4. Range stats badge (auto-sized; flips below the band if clipped at the panel top).
+			//    Skipped in NT's hit-test pass so it is click-through.
+			if (ShowRangeStats && !IsInHitTest)
 			{
 				EnsureBadgeLayout(master, rangePts, rangeTicks);
 
